@@ -18,7 +18,6 @@ module.exports = (sequelize, DataTypes) => {
       cpf: {
         type: DataTypes.STRING,
         allowNull: false,
-        unique: true,
       },
       senha_hash: {
         type: DataTypes.STRING,

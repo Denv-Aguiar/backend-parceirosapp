@@ -23,6 +23,10 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.STRING,
         allowNull: true,
       },
+      client_id: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
       delivery_method: {
         type: DataTypes.ENUM("entrega", "retirada"),
         allowNull: false,
@@ -68,6 +72,7 @@ module.exports = (sequelize, DataTypes) => {
 
   Order.associate = (models) => {
     Order.belongsTo(models.Store, { foreignKey: "store_id", as: "store" });
+    Order.belongsTo(models.ClientUser, { foreignKey: "client_id", as: "client" });
     Order.hasMany(models.OrderItem, { foreignKey: "order_id", as: "items" });
     Order.hasMany(models.OrderStatusEvent, { foreignKey: "order_id", as: "events" });
   };

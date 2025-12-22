@@ -44,6 +44,10 @@ API em Node.js/Express com Sequelize/MySQL para autenticação, lojas, categoria
   - `PUT /products/:id` — aceita multipart; se `addonGroups` presente, regrava vínculos na tabela pivô.
   - `GET /products/:id` — inclui addonGroups e items.
 - Complementos: `POST /addons/groups`, `POST /addons/items`, `GET /addons/groups/:store_id` (grupos com itens).
+- Pedidos: 
+  - `GET /orders` — lista pedidos da loja (filtros: `status`, `period`)
+  - `GET /orders/:id` — detalhe do pedido com itens e timeline
+  - `PUT /orders/:id/status` — atualiza status do pedido (body: `{ status: "novo" | "preparando" | "a-caminho" | "entregue" | "cancelado" }`)
 
 ### Observações Importantes
 - Tabela pivô: garanta que `product_addon_groups` tenha colunas `product_id` e `addon_group_id` (o código espera esse nome).

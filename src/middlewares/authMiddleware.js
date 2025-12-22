@@ -14,7 +14,7 @@ module.exports = (req, res, next) => {
       process.env.JWT_SECRET || "super_secreto_2025"
     );
 
-    req.userId = decoded.id;
+    req.userId = decoded.id || decoded.sub;
 
     return next();
   } catch (err) {

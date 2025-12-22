@@ -12,11 +12,18 @@ const Product = require("./Product")(sequelize, DataTypes);
 
 const AddonGroup = require("./AddonGroup")(sequelize, DataTypes);
 const AddonItem = require("./AddonItem")(sequelize, DataTypes);
+const ClientUser = require("./ClientUser")(sequelize, DataTypes);
+const ClientAddress = require("./ClientAddress")(sequelize, DataTypes);
 
 const ProductAddonGroup = require("./ProductAddonGroup")(sequelize, DataTypes);
 const Order = require("./Order")(sequelize, DataTypes);
 const OrderItem = require("./OrderItem")(sequelize, DataTypes);
 const OrderStatusEvent = require("./OrderStatusEvent")(sequelize, DataTypes);
+const Promotion = require("./Promotion")(sequelize, DataTypes);
+const Delivery = require("./Delivery")(sequelize, DataTypes);
+const Banner = require("./Banner")(sequelize, DataTypes);
+const StoreSettings = require("./StoreSettings")(sequelize, DataTypes);
+const AppSettings = require("./AppSettings")(sequelize, DataTypes);
 
 // Relations
 User.hasOne(Store, {
@@ -73,6 +80,25 @@ OrderItem.belongsTo(Order, { foreignKey: "order_id", as: "order" });
 Order.hasMany(OrderStatusEvent, { foreignKey: "order_id", as: "events" });
 OrderStatusEvent.belongsTo(Order, { foreignKey: "order_id", as: "order" });
 
+Store.hasMany(Promotion, { foreignKey: "store_id", as: "promotions" });
+Promotion.belongsTo(Store, { foreignKey: "store_id", as: "store" });
+
+Store.hasMany(Delivery, { foreignKey: "store_id", as: "deliveries" });
+Delivery.belongsTo(Store, { foreignKey: "store_id", as: "store" });
+
+Store.hasOne(StoreSettings, { foreignKey: "store_id", as: "settings" });
+StoreSettings.belongsTo(Store, { foreignKey: "store_id", as: "store" });
+
+// Client users relations
+ClientUser.hasMany(Order, { foreignKey: "client_id", as: "orders" });
+Order.belongsTo(ClientUser, { foreignKey: "client_id", as: "client" });
+ClientUser.hasMany(ClientAddress, {
+  foreignKey: "client_id",
+  as: "addresses",
+  onDelete: "CASCADE",
+});
+ClientAddress.belongsTo(ClientUser, { foreignKey: "client_id", as: "client" });
+
 module.exports = {
   sequelize,
   User,
@@ -87,4 +113,11 @@ module.exports = {
   Order,
   OrderItem,
   OrderStatusEvent,
+  Promotion,
+  Delivery,
+  ClientUser,
+  ClientAddress,
+  Banner,
+  StoreSettings,
+  AppSettings,
 };

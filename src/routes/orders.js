@@ -5,6 +5,9 @@ const OrderController = require("../controllers/OrderController");
 
 router.use(authMiddleware);
 
+// Cria pedido
+router.post("/", OrderController.create);
+
 // Lista pedidos da loja logada com filtros
 router.get("/", OrderController.list);
 

@@ -99,6 +99,20 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: true,
         defaultValue: 0,
       },
+
+      // === Perfil visual / descrição ===
+      profile_image: {
+        type: DataTypes.STRING,
+        allowNull: true,
+      },
+      cover_image: {
+        type: DataTypes.STRING,
+        allowNull: true,
+      },
+      description: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
     },
     {
       tableName: "stores",
