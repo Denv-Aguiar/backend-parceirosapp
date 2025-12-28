@@ -20,7 +20,7 @@ process.on("uncaughtException", (err) => {
 const app = express();
 const http = require("http");
 const { Server } = require("socket.io");
-const PORT = process.env.PORT || 3333;
+const PORT = process.env.PORT || 3334;
 
 // Cria servidor HTTP e Socket.IO
 const server = http.createServer(app);
@@ -67,7 +67,7 @@ app.use(express.urlencoded({ extended: true }));
 /* ======================================
    STATIC FILES (UPLOADS)
 ====================================== */
-app.use("/uploads", express.static(path.join(__dirname, "src/uploads")));
+app.use("/uploads", express.static(path.join(__dirname, "src", "uploads")));
 
 /* ======================================
    ROTAS

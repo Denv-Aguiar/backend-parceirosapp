@@ -10,6 +10,9 @@ const Admin = require("./Admin")(sequelize, DataTypes);
 const Category = require("./Category")(sequelize, DataTypes);
 const Product = require("./Product")(sequelize, DataTypes);
 
+const PharmacyCategory = require("./PharmacyCategory")(sequelize, DataTypes);
+const PharmacyProduct = require("./PharmacyProduct")(sequelize, DataTypes);
+
 const AddonGroup = require("./AddonGroup")(sequelize, DataTypes);
 const AddonItem = require("./AddonItem")(sequelize, DataTypes);
 const ClientUser = require("./ClientUser")(sequelize, DataTypes);
@@ -24,6 +27,13 @@ const Delivery = require("./Delivery")(sequelize, DataTypes);
 const Banner = require("./Banner")(sequelize, DataTypes);
 const StoreSettings = require("./StoreSettings")(sequelize, DataTypes);
 const AppSettings = require("./AppSettings")(sequelize, DataTypes);
+
+// Service/Appointment models
+const ServiceCategory = require("./ServiceCategory")(sequelize, DataTypes);
+const Service = require("./Service")(sequelize, DataTypes);
+const AvailabilitySchedule = require("./AvailabilitySchedule")(sequelize, DataTypes);
+const BlockedDate = require("./BlockedDate")(sequelize, DataTypes);
+const Appointment = require("./Appointment")(sequelize, DataTypes);
 
 // Relations
 User.hasOne(Store, {
@@ -89,6 +99,16 @@ Delivery.belongsTo(Store, { foreignKey: "store_id", as: "store" });
 Store.hasOne(StoreSettings, { foreignKey: "store_id", as: "settings" });
 StoreSettings.belongsTo(Store, { foreignKey: "store_id", as: "store" });
 
+// Pharmacy relations
+Store.hasMany(PharmacyCategory, { foreignKey: "store_id", as: "pharmacyCategories" });
+PharmacyCategory.belongsTo(Store, { foreignKey: "store_id", as: "store" });
+
+PharmacyCategory.hasMany(PharmacyProduct, { foreignKey: "pharmacy_category_id", as: "products" });
+PharmacyProduct.belongsTo(PharmacyCategory, { foreignKey: "pharmacy_category_id", as: "category" });
+
+Store.hasMany(PharmacyProduct, { foreignKey: "store_id", as: "pharmacyProducts" });
+PharmacyProduct.belongsTo(Store, { foreignKey: "store_id", as: "store" });
+
 // Client users relations
 ClientUser.hasMany(Order, { foreignKey: "client_id", as: "orders" });
 Order.belongsTo(ClientUser, { foreignKey: "client_id", as: "client" });
@@ -99,6 +119,31 @@ ClientUser.hasMany(ClientAddress, {
 });
 ClientAddress.belongsTo(ClientUser, { foreignKey: "client_id", as: "client" });
 
+// Service/Appointment relations
+Store.hasMany(ServiceCategory, { foreignKey: "store_id", as: "serviceCategories" });
+ServiceCategory.belongsTo(Store, { foreignKey: "store_id", as: "store" });
+
+Store.hasMany(Service, { foreignKey: "store_id", as: "services" });
+Service.belongsTo(Store, { foreignKey: "store_id", as: "store" });
+
+ServiceCategory.hasMany(Service, { foreignKey: "category_id", as: "services" });
+Service.belongsTo(ServiceCategory, { foreignKey: "category_id", as: "category" });
+
+Store.hasMany(AvailabilitySchedule, { foreignKey: "store_id", as: "availabilitySchedules" });
+AvailabilitySchedule.belongsTo(Store, { foreignKey: "store_id", as: "store" });
+
+Store.hasMany(BlockedDate, { foreignKey: "store_id", as: "blockedDates" });
+BlockedDate.belongsTo(Store, { foreignKey: "store_id", as: "store" });
+
+Store.hasMany(Appointment, { foreignKey: "store_id", as: "appointments" });
+Appointment.belongsTo(Store, { foreignKey: "store_id", as: "store" });
+
+ClientUser.hasMany(Appointment, { foreignKey: "client_id", as: "appointments" });
+Appointment.belongsTo(ClientUser, { foreignKey: "client_id", as: "client" });
+
+Service.hasMany(Appointment, { foreignKey: "service_id", as: "appointments" });
+Appointment.belongsTo(Service, { foreignKey: "service_id", as: "service" });
+
 module.exports = {
   sequelize,
   User,
@@ -107,6 +152,8 @@ module.exports = {
   Admin,
   Category,
   Product,
+  PharmacyCategory,
+  PharmacyProduct,
   AddonGroup,
   AddonItem,
   ProductAddonGroup,
@@ -120,4 +167,9 @@ module.exports = {
   Banner,
   StoreSettings,
   AppSettings,
+  ServiceCategory,
+  Service,
+  AvailabilitySchedule,
+  BlockedDate,
+  Appointment,
 };

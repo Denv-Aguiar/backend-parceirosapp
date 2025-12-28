@@ -15,6 +15,7 @@ module.exports = (req, res, next) => {
     );
 
     req.userId = decoded.id || decoded.sub;
+    req.storeId = decoded.storeId; // Adiciona storeId do token
 
     return next();
   } catch (err) {

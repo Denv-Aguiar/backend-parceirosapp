@@ -37,3 +37,4 @@ module.exports = {
     await queryInterface.removeColumn('store_settings', 'opening_hours');
   },
 };
+

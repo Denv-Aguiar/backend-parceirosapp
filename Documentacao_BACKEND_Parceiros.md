@@ -67,7 +67,7 @@ API REST em Node/Express com Sequelize + MySQL. Sustenta painel de parceiros (lo
 ## Configuracoes da loja e agendamento automatico
 - Tabela/model `store_settings` com: `delivery_enabled`, `pickup_enabled`, `delivery_fee`, `min_delivery_value`, `delivery_radius_enabled`, `delivery_radius_km`, `delivery_time_label`, `service_fee`, `opening_hours` (JSON por dia), `auto_open_close_enabled`, `closed_message`.
 - Rotas protegidas: `GET /api/store/settings`, `PUT /api/store/settings` (normaliza decimais trocando virgula por ponto; zera `delivery_radius_km` quando raio desabilitado).
-- Job `storeHoursJob` roda a cada 3s (iniciado em `server.js`): abre/fecha a loja automaticamente conforme `opening_hours` quando `auto_open_close_enabled=true`, loga no console e emite eventos Socket.IO (`store:opening:soon`, `store:status:updated`).
+- Job `storeHoursJob` roda a cada 3s (iniciado em `server.js`): abre/fecha a loja automaticamente conforme `opening_hours` quando `auto_open_close_enabled=true`, loga no console e emite eventos Socket.IO (`store:status:updated` para abrir/fechar, `store:opening:soon` para alerta de abertura, `store:closing:soon` para alerta de fechamento).
 - `closed_message` pode ser usada no frontend para exibir aviso quando a loja estiver offline por agendamento.
 
 ## Pedidos (tabelas)
@@ -109,7 +109,142 @@ API REST em Node/Express com Sequelize + MySQL. Sustenta painel de parceiros (lo
 3) `npx sequelize-cli db:migrate`
 4) Conferir: `npx sequelize-cli db:migrate:status`
 
+## Sistema de Farmacia (Novo - Dezembro 2024)
+
+### Estrutura de Dados
+- **Tabelas:**
+  - `pharmacy_categories`: categorias especificas de produtos de farmacia (Dores de cabeca, Higiene, Bebes, Beleza, Vitaminas, Dermocos meticos, etc.)
+    - Campos: `id`, `store_id` (FK para `stores`), `name`, `description`, `icon`, `display_order`, `is_active`, timestamps
+  - `pharmacy_products`: produtos de farmacia com informacoes especificas (receita, dosagem, principio ativo, etc.)
+    - Campos principais: `id`, `store_id`, `pharmacy_category_id`, `name`, `description`, `price`, `image`, `ean_code`, `active_ingredient`, `requires_prescription` (boolean), `controlled_medication` (boolean), `dosage`, `manufacturer`, `stock_quantity`, `is_available`, `is_active`, timestamps
+
+### Controllers
+- **PharmacyProductController** (`src/controllers/PharmacyProductController.js`):
+  - `listByStore`: lista produtos de uma farmacia com categoria incluida
+  - `getById`: busca produto especifico com categoria
+  - `createProduct`: cria produto com upload de imagem (salva em `src/uploads/pharmacy/{nome-loja}/products/`)
+  - `updateProduct`: atualiza produto com possibilidade de trocar imagem
+  - `deleteProduct`: remove produto (soft delete via `is_active=false`)
+  - `toggleAvailability`: alterna disponibilidade do produto
+  - Validacoes: EAN code, estoque >= 0, categoria valida, preco >= 0
+
+- **PharmacyCategoryController** (`src/controllers/PharmacyCategoryController.js`):
+  - `listByStore`: lista categorias ativas de uma farmacia
+  - `create`: cria categoria para a loja
+  - `update`: atualiza categoria existente
+  - `delete`: remove categoria (soft delete)
+  - `toggleStatus`: ativa/desativa categoria
+  - `reorder`: reordena categorias (via `display_order`)
+
+- **PublicPharmacyController** (`src/controllers/PublicPharmacyController.js`):
+  - `listFeaturedProducts`: produtos em destaque para home do app (limit, filtros de disponibilidade/estoque)
+  - `listPublicProducts`: lista produtos com filtros (store_id, category_id, paginacao)
+  - `listPublicCategories`: categorias publicas (filtro por store_id)
+  - `getProductDetails`: detalhes completos de um produto
+
+### Rotas
+- **Protegidas (Parceiros-App):**
+  - `GET /api/pharmacy/categories` - lista categorias da loja
+  - `POST /api/pharmacy/categories` - cria categoria
+  - `PUT /api/pharmacy/categories/:id` - atualiza categoria
+  - `DELETE /api/pharmacy/categories/:id` - remove categoria
+  - `PATCH /api/pharmacy/categories/:id/status` - ativa/desativa
+  - `PATCH /api/pharmacy/categories/reorder` - reordena
+  - `GET /api/pharmacy/products` - lista produtos da loja
+  - `GET /api/pharmacy/products/:id` - detalhes do produto
+  - `POST /api/pharmacy/products` - cria produto (multipart com `image`)
+  - `PUT /api/pharmacy/products/:id` - atualiza produto (multipart)
+  - `DELETE /api/pharmacy/products/:id` - remove produto
+  - `PATCH /api/pharmacy/products/:id/availability` - alterna disponibilidade
+
+- **Publicas (Tupan-App):**
+  - `GET /api/public/pharmacy/products/featured?limit=10` - produtos em destaque
+  - `GET /api/public/pharmacy/products?store_id=X&category_id=Y&limit=50&page=1` - produtos com filtros
+  - `GET /api/public/pharmacy/categories?store_id=X` - categorias publicas
+  - `GET /api/public/pharmacy/products/:id` - detalhes do produto
+
+### Upload de Imagens
+- **Configuracao:** `src/config/multerPharmacy.js`
+  - Pasta temporaria: `src/uploads/temp-pharmacy/`
+  - Destino final: `src/uploads/pharmacy/{nome-loja-sanitizado}/products/`
+  - Limite: 5MB
+  - Formatos: JPG, PNG, WEBP
+- **Processo:**
+  1. Upload vai para pasta temporaria
+  2. Controller move para pasta da loja (criando estrutura se necessario)
+  3. Nome sanitizado: remove acentos, lowercase, hifens
+  4. Retorna URL completa: `http://API_URL/uploads/pharmacy/{loja}/products/{arquivo}`
+
+### Consolidacao de Uploads (25/12/2024)
+- **Problema resolvido:** Existiam duas pastas de uploads (`backend-parceirosapp/uploads/` e `backend-parceirosapp/src/uploads/`)
+- **Solucao:** Consolidado TUDO em `backend-parceirosapp/src/uploads/`
+- **Estrutura final:**
+  ```
+  src/uploads/
+  ├── banner-promo/       # Banners da home
+  ├── products/           # Produtos de restaurante
+  ├── pharmacy/           # Produtos de farmacia
+  │   └── {nome-loja}/
+  │       └── products/
+  ├── stores/             # Imagens de lojas (profile/cover)
+  │   └── {slug-loja}/
+  ├── temp-pharmacy/      # Upload temporario farmacia
+  ├── addons/
+  ├── clients/
+  └── entregadores/
+  ```
+- **Alteracoes:**
+  - `server.js`: agora serve `path.join(__dirname, "src", "uploads")`
+  - `multerPharmacy.js`: salva em `src/uploads/temp-pharmacy/`
+  - `PharmacyProductController.js`: move para `src/uploads/pharmacy/`
+
+### Exemplos de Resposta API
+
+**GET /api/public/pharmacy/products/featured:**
+```json
+{
+  "products": [{
+    "id": 1,
+    "name": "Dipirona Sodica 300mg",
+    "price": 20,
+    "image": "http://API_URL/uploads/pharmacy/poupe-ja/products/1766599652191-436152623.jpg",
+    "requires_prescription": false,
+    "controlled_medication": false,
+    "stock_quantity": 50,
+    "category": {
+      "id": 1,
+      "name": "Dores de cabeca"
+    },
+    "store": {
+      "id": 2,
+      "nome_fantasia": "Poupe Ja"
+    }
+  }]
+}
+```
+
+**GET /api/public/pharmacy/products/:id:**
+```json
+{
+  "id": 1,
+  "name": "Dipirona Sodica 300mg",
+  "description": "Dipirona Sodica 300mg para combater a dor de cabeca...",
+  "price": 20,
+  "image": "http://API_URL/uploads/pharmacy/poupe-ja/products/...",
+  "ean_code": "127539518462",
+  "active_ingredient": "Dipirona Sodica",
+  "requires_prescription": false,
+  "controlled_medication": false,
+  "dosage": "Tomar um comprimido enquanto houver dor...",
+  "manufacturer": "Prolab",
+  "stock_quantity": 50,
+  "store": { "id": 2, "nome_fantasia": "Poupe Ja", "categoria": "Farmacia" },
+  "category": { "id": 1, "name": "Dores de cabeca", "icon": "pill" }
+}
+```
+
 ## Atualizacoes recentes
+- **Sistema de Farmacia (25/12/2024):** endpoints publicos e protegidos, categorias, produtos com informacoes farmaceuticas (receita, dosagem, principio ativo), upload de imagens, consolidacao de uploads em `src/uploads/`
 - `/api/store/settings`: configuracoes de entrega, retirada, taxas, raio, tempo estimado, service_fee, horarios (`opening_hours`), auto open/close, mensagem de loja fechada.
 - `/api/app/settings`: `service_fee` global para checkout do app cliente.
 - Rotas publicas `/api/public/stores`/`/search`/`:id` retornam `delivery_fee`, `min_order_value` e `service_fee`; produtos e addons retornam imagens normalizadas.
@@ -176,3 +311,293 @@ API REST em Node/Express com Sequelize + MySQL. Sustenta painel de parceiros (lo
   "timeline": [...]
 }
 ```
+
+## Sistema de Farmacia - Endpoints Publicos (Dezembro 2024)
+
+### Visao Geral
+- Endpoints publicos para produtos de farmacia no app cliente
+- Produtos com informacoes farmaceuticas especificas (principio ativo, dosagem, fabricante, EAN)
+- Suporte a categorias de farmacia e produtos em destaque
+
+### Modelo PharmacyProduct
+- **Arquivo**: `src/models/PharmacyProduct.js`
+- **Tabela**: `pharmacy_products`
+- **Campos**:
+  - `id`: INT PRIMARY KEY AUTO_INCREMENT
+  - `store_id`: INT NOT NULL (FK para stores)
+  - `pharmacy_category_id`: INT NOT NULL (FK para pharmacy_categories)
+  - `name`: STRING NOT NULL
+  - `description`: TEXT NULLABLE
+  - `price`: DECIMAL(10,2) NOT NULL
+  - `image`: STRING NULLABLE
+  - `ean_code`: STRING NULLABLE (codigo de barras)
+  - `active_ingredient`: STRING NULLABLE (principio ativo)
+  - `requires_prescription`: BOOLEAN DEFAULT false
+  - `controlled_medication`: BOOLEAN DEFAULT false
+  - `dosage`: STRING NULLABLE
+  - `manufacturer`: STRING NULLABLE
+  - `stock_quantity`: INTEGER DEFAULT 0
+  - `is_available`: BOOLEAN DEFAULT true
+  - `is_active`: BOOLEAN DEFAULT true
+  - `created_at`, `updated_at`: TIMESTAMPS
+
+### Modelo PharmacyCategory
+- **Arquivo**: `src/models/PharmacyCategory.js`
+- **Tabela**: `pharmacy_categories`
+- **Campos principais**:
+  - `id`, `store_id`, `name`, `icon`, `is_active`
+
+### Associacoes
+- `PharmacyProduct.belongsTo(Store, { foreignKey: "store_id", as: "store" })`
+- `PharmacyProduct.belongsTo(PharmacyCategory, { foreignKey: "pharmacy_category_id", as: "category" })`
+
+### Rotas Publicas de Farmacia
+- **Arquivo**: `src/routes/public.pharmacy.routes.js`
+- **Registrado em**: `src/routes/index.js:35` como `router.use("/public/pharmacy", publicPharmacyRoutes)`
+- **Controller**: `src/controllers/PublicPharmacyController.js`
+
+### Endpoints Disponiveis
+
+#### 1) Listar Produtos de Farmacia
+```
+GET /api/public/pharmacy/products
+```
+**Query params**:
+- `store_id`: Filtrar por loja
+- `category_id`: Filtrar por categoria
+- `limit`: Limite de produtos (padrao: 20)
+- `page`: Pagina (padrao: 1)
+
+**Response**:
+```json
+{
+  "products": [
+    {
+      "id": 1,
+      "name": "Dipirona Sodica 300mg",
+      "price": 20.00,
+      "image": "http://localhost:3334/uploads/pharmacy/...",
+      "requires_prescription": false,
+      "controlled_medication": false,
+      "stock_quantity": 50,
+      "category": { "id": 1, "name": "Dores de cabeca", "icon": "pill" },
+      "store": { "id": 2, "nome_fantasia": "Farmacia Tupan", "categoria": "Farmacia" }
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 45,
+    "pages": 3
+  }
+}
+```
+
+#### 2) Produtos em Destaque (Home)
+```
+GET /api/public/pharmacy/products/featured
+```
+**Query params**:
+- `limit`: Numero de produtos (padrao: 10)
+
+**Filtros aplicados**:
+- `is_available: true`
+- `is_active: true`
+- `stock_quantity > 0`
+- Ordenado por `created_at DESC` (mais recentes)
+
+**Response**:
+```json
+{
+  "products": [
+    { /* produto completo */ }
+  ]
+}
+```
+
+#### 3) Detalhes do Produto
+```
+GET /api/public/pharmacy/products/:id
+```
+**Response**:
+```json
+{
+  "product": {
+    "id": 1,
+    "store_id": 2,
+    "pharmacy_category_id": 1,
+    "name": "Dipirona Sodica 300mg",
+    "description": "Dipirona Sodica 300mg para combater a dor de cabeca...",
+    "price": 20.00,
+    "image": "http://localhost:3334/uploads/pharmacy/...",
+    "ean_code": "127539518462",
+    "active_ingredient": "Dipirona Sodica",
+    "requires_prescription": false,
+    "controlled_medication": false,
+    "dosage": "Tomar um comprimido enquanto; Cefaleia, febre alta...",
+    "manufacturer": "Prolab",
+    "stock_quantity": 50,
+    "is_available": true,
+    "is_active": true,
+    "createdAt": "2025-12-24 15:07:32",
+    "updatedAt": "2025-12-24 15:07:32",
+    "category": {
+      "id": 1,
+      "name": "Dores de cabeca",
+      "icon": "pill"
+    },
+    "store": {
+      "id": 2,
+      "nome_fantasia": "Farmacia Tupan",
+      "categoria": "Farmacia"
+    }
+  }
+}
+```
+
+**IMPORTANTE**: Response retorna wrapper `{ product: {...} }`, nao o objeto direto
+
+#### 4) Listar Categorias de Farmacia
+```
+GET /api/public/pharmacy/categories
+```
+**Query params**:
+- `store_id`: Filtrar por loja
+
+**Response**:
+```json
+{
+  "categories": [
+    {
+      "id": 1,
+      "name": "Dores de cabeca",
+      "icon": "pill",
+      "is_active": true,
+      "store": { "id": 2, "nome_fantasia": "Farmacia Tupan" }
+    }
+  ]
+}
+```
+
+### Funcao Helper buildImageUrl
+**Local**: `src/controllers/PublicPharmacyController.js:5-10`
+
+```javascript
+function buildImageUrl(imagePath) {
+  if (!imagePath) return null;
+  if (imagePath.startsWith("http")) return imagePath;
+  const baseUrl = process.env.APP_URL || "http://localhost:3334";
+  return `${baseUrl}${imagePath.startsWith("/") ? "" : "/"}${imagePath}`;
+}
+```
+
+Converte paths relativos em URLs absolutas usando `APP_URL` do `.env`
+
+### Correcoes Implementadas (Dezembro 2024)
+
+#### Problema: Campo `endereco` nao existe
+- **Erro**: `Unknown column 'store.endereco' in 'field list'`
+- **Localizacao**: `src/controllers/PublicPharmacyController.js:185`
+- **Solucao**: Removido `endereco` dos attributes do include
+- **Attributes corretos**: `["id", "nome_fantasia", "categoria"]`
+- **Commit**: Linha 185 alterada para remover campo inexistente
+
+### Integracao com Sistema de Pedidos
+
+#### Fluxo de Pedido de Farmacia
+1. Cliente adiciona produto de farmacia ao carrinho (tipo: "PHARMACY")
+2. Cart Context armazena item com campo `requires_prescription`
+3. Cliente finaliza checkout normalmente
+4. `POST /api/public/orders` cria pedido (mesmo endpoint de food/retail)
+5. Pedido aparece no painel da farmacia (Parceiros-App)
+6. Farmacia processa pedido normalmente
+
+#### Diferenca no CartContext (Frontend)
+- **FOOD**: tem `addons` e `notes`
+- **PHARMACY**: tem `requires_prescription`, SEM addons/notes
+- **RETAIL**: simples, sem campos extras
+
+Todos usam o mesmo endpoint `/api/public/orders` para criar pedidos
+
+### Observacoes Tecnicas
+- Filtros `is_available: true` e `is_active: true` aplicados em TODAS as queries publicas
+- Imagens sempre convertidas para URLs absolutas antes de retornar
+- Paginacao implementada em listagem geral
+- Products featured ordenados por mais recentes
+- Includes sempre trazem dados minimos da loja e categoria (performance)
+
+---
+
+## Sistema de Agendamentos (Barbearia/Salao) - Dezembro 2024
+
+### Visao Geral
+Sistema completo para gerenciamento de servicos e agendamentos voltado para estabelecimentos como barbearias e saloes de beleza.
+
+### Tabelas
+- **service_categories**: categorias de servicos (Corte, Barba, Manicure, etc)
+  - Campos: `id`, `store_id`, `name`, `description`, `icon`, `is_active`
+- **services**: servicos oferecidos pela loja
+  - Campos: `id`, `store_id`, `category_id`, `name`, `description`, `price`, `duration_minutes`, `image`, `is_active`
+- **availability_schedules**: horarios de funcionamento por dia da semana
+  - Campos: `id`, `store_id`, `day_of_week` (0=Domingo, 6=Sabado), `start_time`, `end_time`, `is_active`
+- **blocked_dates**: datas especificas bloqueadas (feriados, ferias)
+  - Campos: `id`, `store_id`, `date`, `reason`
+- **appointments**: agendamentos de clientes
+  - Campos: `id`, `store_id`, `client_id`, `service_id`, `appointment_date`, `appointment_time`, `client_name`, `client_phone`, `client_address`, `status`, `notes`, `cancellation_reason`
+  - Status: `pendente`, `confirmado`, `em-andamento`, `concluido`, `cancelado`, `nao-compareceu`
+
+### Controllers
+
+#### ServiceController (rotas protegidas - painel parceiro)
+- **Categorias**: `GET /api/services/categories`, `POST /api/services/categories`, `PUT /api/services/categories/:id`, `DELETE /api/services/categories/:id`
+- **Servicos**: `GET /api/services`, `POST /api/services` (multipart), `PUT /api/services/:id` (multipart), `DELETE /api/services/:id`
+- Upload de imagens: salva em `/uploads/services/{storeSlug}/`
+
+#### AppointmentController (rotas protegidas - painel parceiro)
+- **Agendamentos**: `GET /api/services/appointments?status=X&period=today`, `GET /api/services/appointments/:id`, `PUT /api/services/appointments/:id/status`
+- **Clientes**: `GET /api/services/clients` (com total de agendamentos e ultimo agendamento)
+- **Disponibilidade**: `GET /api/services/availability`, `POST /api/services/availability`
+- **Datas Bloqueadas**: `GET /api/services/blocked-dates`, `POST /api/services/blocked-dates`, `DELETE /api/services/blocked-dates/:id`
+
+#### PublicServiceController (rotas publicas - app cliente)
+- `GET /api/public/services/services?store_id=X` - listar servicos da loja
+- `GET /api/public/services/calendar?store_id=X&month=12&year=2025` - calendario disponivel
+- `GET /api/public/services/available-slots?store_id=X&service_id=Y&date=2025-12-26` - horarios disponiveis (gera slots de 30min)
+- `POST /api/public/services/appointments` - criar agendamento (requer token cliente)
+
+### Fluxo de Agendamento
+1. Cliente escolhe servico no app
+2. Seleciona data (valida se nao esta bloqueada)
+3. Seleciona horario (slots de 30min gerados automaticamente)
+4. Confirma agendamento (auto-preenche dados do cliente logado)
+5. Parceiro gerencia status no painel (pendente → confirmado → em-andamento → concluido)
+
+### Validacoes Automaticas
+- Data nao pode ser no passado
+- Data nao pode estar em `blocked_dates`
+- Dia da semana deve ter horario configurado em `availability_schedules`
+- Horario deve estar dentro do range de funcionamento
+- Horario nao pode estar ocupado por outro agendamento
+- Cliente deve estar autenticado
+
+### Autenticacao JWT Atualizada
+**Token agora inclui storeId:**
+```javascript
+const tokenPayload = {
+  id: user.id,
+  email: user.email,
+  storeId: fullUser.store.id
+};
+```
+**IMPORTANTE**: Usuarios devem fazer logout/login para obter novo token com `storeId`.
+
+### Categorias Suportadas
+- `barbearia`
+- `salao de beleza` (normalizado para `salao de beleza`)
+
+Outras categorias (restaurante, farmacia, etc) usam o sistema de produtos/pedidos.
+
+### Erros Comuns
+- **WHERE parameter "store_id" has invalid "undefined" value**: Token JWT antigo sem `storeId` - fazer logout/login
+- **Unknown column 'client.profile_image_url'**: Model ClientUser define `profile_image`, nao `profile_image_url`
+- **Network Error no upload de servico**: Content-Type incorreto - forcar `Content-Type: multipart/form-data`

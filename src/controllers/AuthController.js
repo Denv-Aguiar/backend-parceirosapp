@@ -133,13 +133,6 @@ module.exports = {
         return res.status(400).json({ ok: false, error: "Senha incorreta." });
       }
 
-      // Gerar token
-      const token = jwt.sign(
-        { id: user.id, email: user.email },
-        process.env.JWT_SECRET || "super_secreto_2025",
-        { expiresIn: "7d" }
-      );
-
       // Buscar usuário + loja completa com include
       const fullUser = await User.findByPk(user.id, {
         include: [
@@ -147,6 +140,22 @@ module.exports = {
           { model: ServiceProvider, as: "provider" },
         ],
       });
+
+      // Gerar token com storeId se existir
+      const tokenPayload = {
+        id: user.id,
+        email: user.email
+      };
+
+      if (fullUser.store) {
+        tokenPayload.storeId = fullUser.store.id;
+      }
+
+      const token = jwt.sign(
+        tokenPayload,
+        process.env.JWT_SECRET || "super_secreto_2025",
+        { expiresIn: "7d" }
+      );
 
       return res.json({
         ok: true,

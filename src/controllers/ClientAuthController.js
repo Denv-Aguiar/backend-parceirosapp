@@ -43,7 +43,7 @@ module.exports = {
       });
 
       const token = jwt.sign(
-        { sub: user.id, role: "CLIENT", email: user.email },
+        { clientId: user.id, sub: user.id, role: "CLIENT", email: user.email },
         process.env.JWT_SECRET || "super_secreto_2025",
         { expiresIn: "7d" }
       );
@@ -87,7 +87,7 @@ module.exports = {
       }
 
       const token = jwt.sign(
-        { sub: user.id, role: "CLIENT", email: user.email },
+        { clientId: user.id, sub: user.id, role: "CLIENT", email: user.email },
         process.env.JWT_SECRET || "super_secreto_2025",
         { expiresIn: "7d" }
       );
@@ -107,18 +107,46 @@ module.exports = {
     }
   },
 
-  async updateProfile(req, res) {
+  async me(req, res) {
     try {
-      const userId = req.userId;
-      if (!userId) {
+      const clientId = req.clientId;
+      if (!clientId) {
         return res.status(401).json({ ok: false, error: "Usuário não autenticado." });
       }
 
-      console.log("UpdateProfile - userId:", userId);
+      const user = await ClientUser.findByPk(clientId);
+      if (!user) {
+        return res.status(404).json({ ok: false, error: "Usuário não encontrado." });
+      }
+
+      const responseUser = {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        cpf: user.cpf,
+        profile_image: user.profile_image ? buildFileUrl(user.profile_image) : null,
+      };
+
+      return res.json({ ok: true, user: responseUser });
+    } catch (err) {
+      console.error("Erro /me client:", err);
+      return res.status(500).json({ ok: false, error: "Erro interno ao buscar dados do cliente." });
+    }
+  },
+
+  async updateProfile(req, res) {
+    try {
+      const clientId = req.clientId;
+      if (!clientId) {
+        return res.status(401).json({ ok: false, error: "Usuário não autenticado." });
+      }
+
+      console.log("UpdateProfile - clientId:", clientId);
       console.log("UpdateProfile - body:", req.body);
       console.log("UpdateProfile - file:", req.file ? { filename: req.file.filename, size: req.file.size } : "nenhum arquivo");
 
-      const user = await ClientUser.findByPk(userId);
+      const user = await ClientUser.findByPk(clientId);
       if (!user) {
         return res.status(404).json({ ok: false, error: "Usuário não encontrado." });
       }
@@ -155,6 +183,42 @@ module.exports = {
     } catch (err) {
       console.error("Erro updateProfile client:", err);
       return res.status(500).json({ ok: false, error: "Erro interno ao atualizar perfil." });
+    }
+  },
+
+  async refreshToken(req, res) {
+    try {
+      const clientId = req.clientId;
+      if (!clientId) {
+        return res.status(401).json({ ok: false, error: "Usuário não autenticado." });
+      }
+
+      const user = await ClientUser.findByPk(clientId);
+      if (!user) {
+        return res.status(404).json({ ok: false, error: "Usuário não encontrado." });
+      }
+
+      // Gerar novo token
+      const newToken = jwt.sign(
+        { clientId: user.id, sub: user.id, role: "CLIENT", email: user.email },
+        process.env.JWT_SECRET || "super_secreto_2025",
+        { expiresIn: "7d" }
+      );
+
+      const responseUser = {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        profile_image: user.profile_image ? buildFileUrl(user.profile_image) : null,
+      };
+
+      console.log("Token renovado para cliente:", user.email);
+
+      return res.json({ ok: true, token: newToken, user: responseUser });
+    } catch (err) {
+      console.error("Erro refresh token client:", err);
+      return res.status(500).json({ ok: false, error: "Erro ao renovar token." });
     }
   },
 };

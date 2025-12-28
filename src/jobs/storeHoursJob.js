@@ -162,3 +162,4 @@ async function checkAndUpdateStoreHours() {
 }
 
 module.exports = { checkAndUpdateStoreHours };
+
